@@ -53,10 +53,20 @@ const Documentacion = (() => {
   async function render() {
     const btn = document.getElementById("btnNuevoDoc");
     if (btn) btn.style.display = UI.puede("documentacion") ? "" : "none";
+    // invitado: solo Reglamentos, sin descargar
+    const invitado = Auth.esInvitado();
+    const filtro = document.getElementById("filtroCategoria");
+    filtro.style.display = invitado ? "none" : "";
+    if (invitado) filtro.value = "";
+    document.getElementById("docIntro").textContent = invitado
+      ? "Reglamentos del capítulo para consultar."
+      : "Estatutos, reglamentos y otros documentos del capítulo para consultar y descargar.";
     const tbody = document.querySelector("#tablaDocumentos tbody");
     tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:1.5rem">Cargando...</td></tr>`;
     try {
       _docs = await DB.documentos.listar();
+      // la base de datos ya entrega al invitado solo Reglamentos; se filtra también aquí por si acaso
+      if (invitado) _docs = _docs.filter(d => d.categoria === "Reglamentos");
       paint();
     } catch (err) {
       console.error("Error al cargar documentos:", err);
@@ -92,7 +102,7 @@ const Documentacion = (() => {
         <td>${fecha(d.creado)}</td>
         <td class="row-actions">
           ${VISIBLES.includes(ext) ? `<button class="icon-btn" title="Ver" data-ver="${d.id}">👁️</button>` : ""}
-          <button class="icon-btn" title="Descargar" data-desc="${d.id}">⬇️</button>
+          ${Auth.esInvitado() ? "" : `<button class="icon-btn" title="Descargar" data-desc="${d.id}">⬇️</button>`}
           ${puede ? `
             <button class="icon-btn" title="Editar" data-edit="${d.id}">✏️</button>
             <button class="icon-btn" title="Eliminar" data-del="${d.id}">🗑️</button>
@@ -111,6 +121,7 @@ const Documentacion = (() => {
   async function abrir(id, modo) {
     const d = _docs.find(x => x.id === id);
     if (!d) return;
+    if (modo === "descargar" && Auth.esInvitado()) return;
     // la pestaña se abre antes del await para que el navegador no la bloquee
     const ventana = modo === "ver" ? window.open("", "_blank") : null;
     try {

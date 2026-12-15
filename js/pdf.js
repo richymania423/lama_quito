@@ -239,7 +239,7 @@ const PDF = (() => {
       doc.text(`Página ${i} de ${paginas}`, W - MX, H - 14, { align: "right" });
     }
 
-    doc.save(`acta-asamblea-${a.fecha || "sinfecha"}.pdf`);
+    PWA.guardarPDF(doc, `acta-asamblea-${a.fecha || "sinfecha"}.pdf`);
     UI.toast("Acta de la asamblea descargada.");
   }
 
@@ -460,7 +460,7 @@ const PDF = (() => {
 
     const destino = (r.destino || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
-    doc.save(`rodada-${r.fecha || "sinfecha"}${destino ? "-" + destino : ""}.pdf`);
+    PWA.guardarPDF(doc, `rodada-${r.fecha || "sinfecha"}${destino ? "-" + destino : ""}.pdf`);
     UI.toast(mapaFallido
       ? "PDF descargado sin mapa: no se pudo obtener el mapa (revisa la conexión)."
       : "Registro de la rodada descargado.");
@@ -711,7 +711,7 @@ const PDF = (() => {
     }
 
     pie(doc);
-    doc.save("Indicadores de Participación.pdf");
+    PWA.guardarPDF(doc, "Indicadores de Participación.pdf");
     UI.toast("PDF de indicadores generado.");
   }
 
@@ -992,7 +992,7 @@ const PDF = (() => {
     doc.setFont(FS, "bold"); doc.setFontSize(12); doc.setTextColor(...ORO);
     doc.text("LAMA Quito", MX, y);
 
-    doc.save(`convocatoria-asamblea-${a.fecha || "sinfecha"}.pdf`);
+    PWA.guardarPDF(doc, `convocatoria-asamblea-${a.fecha || "sinfecha"}.pdf`);
     UI.toast(mapaFallido
       ? "Convocatoria generada sin mapa: no se pudo obtener el mapa (revisa la conexión)."
       : "Convocatoria generada.");
@@ -1149,7 +1149,7 @@ const PDF = (() => {
 
     const destino = (r.destino || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
-    doc.save(`convocatoria-rodada-${r.fecha || "sinfecha"}${destino ? "-" + destino : ""}.pdf`);
+    PWA.guardarPDF(doc, `convocatoria-rodada-${r.fecha || "sinfecha"}${destino ? "-" + destino : ""}.pdf`);
     UI.toast(mapaFallido
       ? "Convocatoria generada sin mapa: no se pudo obtener el mapa (revisa la conexión)."
       : "Convocatoria a la rodada generada.");

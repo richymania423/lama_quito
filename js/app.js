@@ -32,6 +32,7 @@ const UI = (() => {
     if (name === "rodadas") Rodadas.render();
     if (name === "cuadro") Cuadro.render();
     if (name === "puntaje") Puntaje.render();
+    if (name === "galeria") Galeria.render();
   }
 
   // ---------- Modal ----------
@@ -112,6 +113,7 @@ window.UI = UI;
 /* ====================== DASHBOARD ====================== */
 const Dashboard = (() => {
   async function render() {
+    if (Auth.esInvitado()) return renderInvitado();
     const [socios, asambleas, asistencia] = await Promise.all([
       DB.socios.listar(), DB.asambleas.listar(), DB.asistencia.todos(),
     ]);
@@ -227,6 +229,63 @@ const Dashboard = (() => {
       </div>`).join("");
   }
 
+  // Invitado: el mismo Inicio, con los datos resumidos que entrega docs/supabase_invitado.sql
+  // (no tiene acceso a las tablas de socios ni de asistencia)
+  async function renderInvitado() {
+    const ids = ["dashRodadas", "dashCumple", "dashUltimas"];
+    let r;
+    try {
+      r = await DB.invitado.resumen();
+    } catch (err) {
+      console.warn("No se pudo cargar el resumen para invitados:", err);
+      ["statSocios", "statActivos", "statAsambleas", "statPromedio", "statRodadas", "statKm"]
+        .forEach(id => { document.getElementById(id).textContent = "—"; });
+      ids.forEach(id => { document.getElementById(id).innerHTML = `<p class="muted">${UI.esc(err.message || String(err))}</p>`; });
+      return;
+    }
+    document.getElementById("statSocios").textContent = r.socios;
+    document.getElementById("statActivos").textContent = r.activos;
+    document.getElementById("statAsambleas").textContent = r.asambleasRealizadas;
+    document.getElementById("statPromedio").textContent = r.promedio + "%";
+    document.getElementById("statRodadas").textContent = r.rodadasRealizadas;
+    document.getElementById("statKm").textContent = r.km.toLocaleString("es-EC", { maximumFractionDigits: 1 });
+
+    document.getElementById("dashRodadas").innerHTML = r.proximasRodadas.length
+      ? r.proximasRodadas.map(x => `
+        <div class="item">
+          <span><b>${UI.fmtFecha(x.fecha)}</b>${x.horaEncuentro ? ` · ${UI.esc(x.horaEncuentro)}` : ""}
+            · ${UI.esc(x.destino || "Destino por definir")}
+            <span class="badge ${Puntos.tipo(x.tipo).badge}" title="${UI.esc(Puntos.tipo(x.tipo).nombre)}">${UI.esc(Puntos.tipo(x.tipo).corto)}</span></span>
+          <span class="muted">${x.lugarEncuentro ? "Encuentro: " + UI.esc(x.lugarEncuentro) : ""}${x.encargado ? ` · A cargo: ${UI.esc(x.encargado)}` : ""}</span>
+        </div>`).join("")
+      : `<p class="muted">No hay rodadas programadas.</p>`;
+
+    const mesActual = new Date().getMonth();
+    document.getElementById("mesCumple").textContent = UI.MESES[mesActual];
+    const cont = document.getElementById("dashCumple");
+    if (!r.cumpleaneros.length) {
+      cont.innerHTML = `<p class="muted">No hay socios que cumplan años este mes.</p>`;
+    } else {
+      let urls = {};
+      try { urls = await DB.fotos.urls(r.cumpleaneros.map(s => s.fotoPath)); }
+      catch (err) { console.warn("No se pudieron obtener las fotos de cumpleañeros:", err); }
+      cont.innerHTML = r.cumpleaneros.map(s => `
+        <div class="item">
+          <span class="socio-nombre">${Socios.avatarHtml(s.nombre, urls[s.fotoPath], "avatar-md")}<span>🎉 <b>${UI.esc(s.nombre)}</b></span></span>
+          <span class="muted">${String(s.dia).padStart(2, "0")} de ${UI.MESES[mesActual]}</span>
+        </div>`).join("");
+    }
+
+    document.getElementById("dashUltimas").innerHTML = r.ultimasAsambleas.length
+      ? r.ultimasAsambleas.map(a => `
+        <div class="item">
+          <span><b>${UI.fmtFecha(a.fecha)}</b> · ${UI.esc(a.lugar || "Sin lugar")}
+            ${a.mesCorrespondencia ? `· <span class="muted">${UI.esc(a.mesCorrespondencia)}</span>` : ""}</span>
+          <span class="muted">${a.asistentes} asistente(s)</span>
+        </div>`).join("")
+      : `<p class="muted">Aún no hay asambleas registradas.</p>`;
+  }
+
   return { render };
 })();
 window.Dashboard = Dashboard;
@@ -235,12 +294,8 @@ window.Dashboard = Dashboard;
 async function handleExport() {
   const data = await DB.exportar();
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `respaldo-lama-quitoconnect-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+  // descarga normal; en la app instalada del iPhone abre la hoja de Compartir (ver js/pwa.js)
+  PWA.entregar(blob, `respaldo-lama-quitoconnect-${new Date().toISOString().slice(0, 10)}.json`);
   UI.toast("Respaldo exportado.");
 }
 
@@ -320,6 +375,7 @@ function iniciarSesionUI() {
   document.body.classList.add("auth-ok");
   UI.aplicarPermisos();
   UI.setView("dashboard");
+  if (Auth.esInvitado()) return;   // el invitado no tiene clave
   // clave inicial asignada por el admin: el usuario debe elegir una personal
   Auth.debeCambiarClave().then(d => { if (d) pedirClavePersonal(); }).catch(() => {});
 }
@@ -416,6 +472,13 @@ function configurarLogin() {
     }
   });
 
+  // acceso de invitado: sin cédula ni clave, solo lectura
+  document.getElementById("btnInvitado").addEventListener("click", () => {
+    document.getElementById("loginError").textContent = "";
+    Auth.entrarComoInvitado();
+    iniciarSesionUI();
+  });
+
   document.getElementById("btnLogout").addEventListener("click", async () => {
     await Auth.logout();
     mostrarLogin();
@@ -453,6 +516,7 @@ document.addEventListener("DOMContentLoaded", () => {
   Rodadas.init();
   Cuadro.init();
   Documentacion.init();
+  Galeria.init();
 
   // autenticación: restaura sesión o pide login
   Auth.cargarSesion().then((rol) => {

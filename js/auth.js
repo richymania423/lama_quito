@@ -9,6 +9,8 @@
  *  - admin      : administra todo el portal (incluye gestión de socios/accesos).
  *  - secretario : administra Asambleas y Asistencia; lectura del resto.
  *  - lectura    : solo lectura de Inicio, Socios, Asistencia y Cuadro anual.
+ *  - invitado   : sin iniciar sesión; solo lectura de Inicio, Directiva, Reglamentos, Galería e Historia
+ *                 (datos limitados por docs/supabase_invitado.sql).
  */
 const Auth = (() => {
   // Dominio del email sintético. El admin puede usar su propia cédula/usuario.
@@ -22,20 +24,33 @@ const Auth = (() => {
   const ROLES = {
     admin: {
       nombre: "Administrador",
-      ver: ["dashboard", "directiva", "socios", "asambleas", "asistencia", "rodadas", "cuadro", "puntaje", "documentacion"],
-      administrar: ["socios", "copilotos", "asambleas", "asistencia", "rodadas", "cuadro", "puntaje", "respaldo", "documentacion"],
+      ver: ["dashboard", "directiva", "historia", "socios", "asambleas", "asistencia", "rodadas", "cuadro", "puntaje", "documentacion", "galeria"],
+      administrar: ["socios", "copilotos", "asambleas", "asistencia", "rodadas", "cuadro", "puntaje", "respaldo", "documentacion", "galeria", "galeria_descarga"],
     },
     secretario: {
       nombre: "Secretario",
-      ver: ["dashboard", "directiva", "socios", "asambleas", "asistencia", "rodadas", "cuadro", "documentacion"],
-      administrar: ["asambleas", "asistencia", "rodadas", "documentacion"],
+      ver: ["dashboard", "directiva", "historia", "socios", "asambleas", "asistencia", "rodadas", "cuadro", "documentacion", "galeria"],
+      administrar: ["asambleas", "asistencia", "rodadas", "documentacion", "galeria"],
     },
     lectura: {
       nombre: "Lectura",
-      ver: ["dashboard", "directiva", "socios", "asistencia", "rodadas", "cuadro", "documentacion"],
+      ver: ["dashboard", "directiva", "historia", "socios", "asistencia", "rodadas", "cuadro", "documentacion", "galeria"],
+      administrar: [],
+    },
+    // sin iniciar sesión (rol "anon" de Supabase): solo lectura; Documentación muestra solo Reglamentos
+    invitado: {
+      nombre: "Invitado",
+      ver: ["dashboard", "directiva", "documentacion", "galeria", "historia"],
       administrar: [],
     },
   };
+
+  // el modo invitado dura mientras la pestaña (o la app instalada) siga abierta
+  const CLAVE_INVITADO = "qc_invitado";
+  const marcarInvitado = (si) => {
+    try { if (si) sessionStorage.setItem(CLAVE_INVITADO, "1"); else sessionStorage.removeItem(CLAVE_INVITADO); } catch (e) { /* modo privado */ }
+  };
+  const hayInvitado = () => { try { return sessionStorage.getItem(CLAVE_INVITADO) === "1"; } catch (e) { return false; } };
 
   let _rol = null;      // rol del usuario actual
   let _usuario = null;  // { id, email, cedula }
@@ -57,10 +72,20 @@ const Auth = (() => {
   // Restaura la sesión existente (si el usuario ya había iniciado sesión).
   async function cargarSesion() {
     const { data } = await sb().auth.getSession();
-    if (data && data.session) { return await cargarRol(); }
+    if (data && data.session) { marcarInvitado(false); return await cargarRol(); }
+    if (hayInvitado()) return entrarComoInvitado();
     _rol = null; _usuario = null;
     return null;
   }
+
+  // Entra sin cédula ni clave, con el rol "invitado" (solo lectura)
+  function entrarComoInvitado() {
+    marcarInvitado(true);
+    _rol = "invitado";
+    _usuario = { id: "", email: "", cedula: "", nombre: "Invitado" };
+    return _rol;
+  }
+  const esInvitado = () => _rol === "invitado";
 
   // Inicia sesión con cédula o correo + contraseña.
   // Si el valor contiene "@" se usa como email tal cual (p. ej. el admin con
@@ -70,13 +95,16 @@ const Auth = (() => {
     const email = entrada.includes("@") ? entrada : cedulaAEmail(entrada);
     const { error } = await sb().auth.signInWithPassword({ email, password: password || "" });
     if (error) return { ok: false, error: traducir(error.message) };
+    marcarInvitado(false);
     await cargarRol();
     return { ok: true };
   }
 
   async function logout() {
-    await sb().auth.signOut();
+    const eraInvitado = esInvitado();
+    marcarInvitado(false);
     _rol = null; _usuario = null;
+    if (!eraInvitado) await sb().auth.signOut();
   }
 
   // Cambiar la propia contraseña (cualquier usuario autenticado).
@@ -164,6 +192,7 @@ const Auth = (() => {
 
   return {
     ROLES, DOMINIO, cedulaAEmail, cargarSesion, login, logout, cambiarMiPassword,
+    entrarComoInvitado, esInvitado,
     debeCambiarClave, establecerClavePersonal,
     rol, usuario, info, estaAutenticado, puedeVer, puedeAdministrar,
     nombreRol, nombreUsuario, accessToken, gestionarAcceso,

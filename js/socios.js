@@ -293,6 +293,11 @@ const Socios = (() => {
         <div class="form-field">
           <label><input type="checkbox" name="activo" style="width:auto;margin-right:.4rem" ${(!s || s.activo) ? "checked" : ""} /> Socio activo</label>
         </div>
+        <div class="form-field consentimiento">
+          <label><input type="checkbox" name="comparteContacto" style="width:auto;margin-right:.4rem" ${s && s.comparteContacto ? "checked" : ""} />
+            Aprueba compartir su teléfono y correo con los <b>invitados</b> en la Directiva de Capítulo</label>
+          <p class="muted">Solo aplica si tiene un cargo de directiva. Los socios con sesión siempre ven estos datos; sin esta aprobación, los invitados no los ven.</p>
+        </div>
 
         ${UI.puede("socios") ? `
         <fieldset class="acceso-box">
@@ -449,6 +454,7 @@ const Socios = (() => {
             rango,
             fotoPath,
             activo: fd.get("activo") === "on",
+            comparteContacto: fd.get("comparteContacto") === "on",
             creado: s ? s.creado : undefined,
           });
         } catch (errGuardar) {
@@ -488,7 +494,9 @@ const Socios = (() => {
         }
 
         UI.closeModal();
-        UI.toast(s ? "Socio actualizado." : "Socio agregado.");
+        UI.toast(guardado.sinConsentimiento
+          ? "Socio guardado, pero no la aprobación de compartir datos: ejecuta docs/supabase_invitado.sql en Supabase."
+          : (s ? "Socio actualizado." : "Socio agregado."));
         render();
       } catch (err) {
         console.error("Error al guardar socio:", err);

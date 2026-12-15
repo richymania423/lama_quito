@@ -1,0 +1,20 @@
+{
+  "name": "LAMA QuitoConnect",
+  "short_name": "QuitoConnect",
+  "description": "Portal de L.A.M.A. Capítulo Quito: socios, asambleas, rodadas, asistencia, puntos y documentos.",
+  "lang": "es",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#17487e",
+  "theme_color": "#17487e",
+  "categories": ["productivity", "social"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

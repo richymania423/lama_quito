@@ -2,10 +2,19 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>L.A.M.A. Capítulo Quito — Gestión de Asambleas</title>
-  <meta name="description" content="Aplicación para la gestión de asambleas: socios, asistencia, orden del día, temas tratados y reportes PDF." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>LAMA QuitoConnect · L.A.M.A. Capítulo Quito</title>
+  <meta name="description" content="Gestión de información LAMA Quito: socios, asambleas, asistencia, rodadas, galería y reportes PDF." />
   <link rel="icon" type="image/png" href="images/logo_lama_quito.png" />
+  <!-- App instalable (PWA): pantalla de inicio en iPhone y Android -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#17487e" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="QuitoConnect" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="application-name" content="LAMA QuitoConnect" />
   <link rel="stylesheet" href="css/styles.css" />
   <!-- Cliente de Supabase (base de datos en la nube) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -32,6 +41,11 @@
         <p class="login-error" id="loginError"></p>
         <button type="submit" class="btn login-btn">Ingresar</button>
       </form>
+      <div class="login-invitado">
+        <span class="login-separador"><span>o</span></span>
+        <button type="button" class="btn btn-outline login-btn" id="btnInvitado">👀 Entrar como invitado</button>
+        <p class="muted">Sin cédula ni clave. Solo para ver Inicio, Directiva, Reglamentos, Galería e Historia.</p>
+      </div>
     </div>
   </div>
 
@@ -44,7 +58,7 @@
       <img src="images/logo_lama_quito.png" alt="Logo LAMA Quito" class="brand-logo" />
       <div>
         <h1>L.A.M.A. Capítulo Quito</h1>
-        <p class="tagline">Gestión de asambleas del grupo</p>
+        <p class="tagline">Gestión de información LAMA Quito</p>
       </div>
     </div>
     </div>
@@ -68,6 +82,7 @@
     </div>
     <button class="nav-btn active" data-view="dashboard"><span class="nav-ico" aria-hidden="true">🏠</span><span class="nav-txt">Inicio</span></button>
     <button class="nav-btn" data-view="directiva"><span class="nav-ico" aria-hidden="true">🏛️</span><span class="nav-txt">Directiva de Capítulo</span></button>
+    <button class="nav-btn" data-view="historia"><span class="nav-ico" aria-hidden="true">📜</span><span class="nav-txt">Historia</span></button>
     <button class="nav-btn" data-view="socios"><span class="nav-ico" aria-hidden="true">👥</span><span class="nav-txt">Socios</span></button>
     <button class="nav-btn" data-view="asambleas"><span class="nav-ico" aria-hidden="true">📅</span><span class="nav-txt">Asambleas</span></button>
     <button class="nav-btn" data-view="asistencia"><span class="nav-ico" aria-hidden="true">✅</span><span class="nav-txt">Asistencia</span></button>
@@ -75,6 +90,7 @@
     <button class="nav-btn" data-view="cuadro"><span class="nav-ico" aria-hidden="true">📊</span><span class="nav-txt">Cuadro anual</span></button>
     <button class="nav-btn" data-view="puntaje"><span class="nav-ico" aria-hidden="true">🏅</span><span class="nav-txt">Puntaje</span></button>
     <button class="nav-btn" data-view="documentacion"><span class="nav-ico" aria-hidden="true">📁</span><span class="nav-txt">Documentación</span></button>
+    <button class="nav-btn" data-view="galeria"><span class="nav-ico" aria-hidden="true">📷</span><span class="nav-txt">Galería</span></button>
   </nav>
 
   <main class="app-main" id="appMain">
@@ -143,6 +159,70 @@
         <h2>Directiva de Capítulo</h2>
       </div>
       <div id="directivaContenido"></div>
+    </section>
+
+    <!-- ===================== HISTORIA (solo lectura) ===================== -->
+    <section class="view" id="view-historia">
+      <div class="view-head">
+        <h2>Historia</h2>
+      </div>
+      <p class="muted">Toca el título de cada bloque para mostrar u ocultar su contenido.</p>
+
+      <details class="panel hist-bloque" id="historiaMundial" open>
+        <summary><h3>🌎 Historia Mundial</h3><span class="hist-flecha" aria-hidden="true">▾</span></summary>
+        <div class="hist-cuerpo">
+          <img class="hist-logo" src="images/lama_logo_int.png" alt="Logo de L.A.M.A. Internacional" width="681" height="515" loading="lazy" />
+          <p>La Latin American Motorcycle Association (L.A.M.A.) fue fundada el 12 de junio de 1977 en el barrio de Humboldt Park, Chicago, por el puertorriqueño Mario Nieves, como un club de mototurismo de base democrática.</p>
+
+          <h4>Origen y propósito</h4>
+          <ul>
+            <li><b>Cambio de imagen:</b> Mario Nieves creó el grupo al notar que en EE. UU. existía una percepción negativa hacia los motociclistas —influenciada por el cine de Hollywood—, muy distinta a su experiencia en Puerto Rico, donde formaban parte integral de la comunidad.</li>
+            <li><b>Espacio inclusivo:</b> En una época en la que muchos clubes motociclistas estaban segregados, buscó ofrecer un espacio propio y abierto para los aficionados latinos a las dos ruedas, enfocado en la camaradería y el mototurismo.</li>
+          </ul>
+
+          <h4>Etapas de expansión</h4>
+          <ul>
+            <li><b>1977–1995 (Un solo capítulo):</b> Durante 18 años operó únicamente con su capítulo original en Chicago.</li>
+            <li><b>1995–1996 (Etapa nacional):</b> En 1995 se abrió el capítulo de Miami y en 1996 L.A.M.A. se constituyó como asociación nacional, eligiendo a Mario Nieves como su primer presidente nacional.</li>
+            <li><b>1999 en adelante (Expansión internacional):</b> En junio de 1999 pasó a ser una asociación internacional con Mario Nieves como primer presidente internacional y capítulos iniciales en Puerto Rico, México, EE. UU. y Cuba. Con los años sumó capítulos en países de América, Europa y Oceanía, incluyendo presencia en ciudades como Riobamba en Ecuador.</li>
+          </ul>
+
+          <h4>Enfoque y actividades</h4>
+          <ul>
+            <li><b>Mototurismo y campeonatos:</b> Promueve viajes de larga distancia, encuentros internacionales y competencias amistosas de mototurismo.</li>
+            <li><b>Labor comunitaria:</b> Sus capítulos suelen participar en actividades benéficas y proyectos sociales en sus comunidades.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="panel hist-bloque" id="historiaEcuador" open>
+        <summary><h3>📍 Historia en Ecuador</h3><span class="hist-flecha" aria-hidden="true">▾</span></summary>
+        <div class="hist-cuerpo">
+          <img class="hist-logo" src="images/lama_logo_ec.jpeg" alt="Logo de L.A.M.A. Ecuador" width="447" height="447" loading="lazy" />
+          <p>L.A.M.A. Ecuador cuenta actualmente con alrededor de 10 capítulos activos distribuidos entre la Sierra, la Costa y la Amazonía, tras iniciar su historia en el país en 2011.</p>
+
+          <h4>Origen en el país</h4>
+          <ul>
+            <li><b>Capítulo pionero:</b> El primer capítulo en Ecuador fue L.A.M.A. Riobamba, fundado el 15 de junio de 2011.</li>
+            <li><b>Organización nacional:</b> Funciona como una asociación sin fines de lucro con directiva nacional propia (presidida por Ricardo Briones para el período 2025–2027).</li>
+          </ul>
+
+          <h4>Capítulos principales registrados</h4>
+          <p>Entre los capítulos activos en distintas ciudades y regiones del país se encuentran:</p>
+          <ul>
+            <li><b>Sierra:</b> Quito, Valles (Quito), Riobamba, Otavalo, Baños y Cuenca.</li>
+            <li><b>Costa:</b> Guayaquil, Manta, Portoviejo y Babahoyo.</li>
+            <li><b>Amazonía:</b> Lago Agrio.</li>
+          </ul>
+
+          <h4>Actividades destacadas en Ecuador</h4>
+          <ul>
+            <li><b>Campeonato y Rally Nacional:</b> Organizan anualmente el Rally Nacional y el Campeonato Nacional de Mototurismo, que en 2026 celebró su novena edición.</li>
+            <li><b>Encuentro de Damas L.A.M.A.:</b> Reúne a las motociclistas y copilotos de los capítulos del país; su segunda edición se realizó en Baños en diciembre de 2026.</li>
+            <li><b>Rutas internacionales:</b> Sus miembros participan de forma regular en rodadas transfronterizas hacia países vecinos como Colombia y Perú, además de reuniones semanales locales conocidas como Jueves de Moto.</li>
+          </ul>
+        </div>
+      </details>
     </section>
 
     <!-- ===================== SOCIOS ===================== -->
@@ -409,7 +489,7 @@
         <h2>Documentación</h2>
         <button class="btn" id="btnNuevoDoc">+ Subir documento</button>
       </div>
-      <p class="muted">Estatutos, reglamentos y otros documentos del capítulo para consultar y descargar.</p>
+      <p class="muted" id="docIntro">Estatutos, reglamentos y otros documentos del capítulo para consultar y descargar.</p>
       <div class="toolbar toolbar-doc">
         <input type="search" id="buscarDoc" placeholder="Buscar documento..." />
         <select id="filtroCategoria"></select>
@@ -429,7 +509,79 @@
         </table>
       </div>
     </section>
+
+    <!-- ===================== GALERÍA ===================== -->
+    <section class="view" id="view-galeria">
+      <div id="galeriaInicio">
+        <div class="view-head">
+          <h2>Galería</h2>
+          <button class="btn" id="btnNuevoPortafolio">+ Nuevo portafolio</button>
+        </div>
+
+        <!-- Carrete de fotos favoritas -->
+        <section class="panel carrete" id="carrete" aria-roledescription="carrusel" aria-label="Fotos favoritas">
+          <div class="panel-head"><h3>★ Fotos favoritas</h3></div>
+          <p class="muted" id="carreteVacio"></p>
+          <div id="carreteCuerpo" class="hidden">
+            <div class="carrete-marco" id="carreteMarco">
+              <button type="button" class="carrete-abrir" id="carreteAbrir" aria-label="Ver la foto en grande">
+                <img id="carreteImg" alt="" />
+              </button>
+              <button type="button" class="carrete-flecha carrete-ant" id="carreteAnt" aria-label="Foto anterior">‹</button>
+              <button type="button" class="carrete-flecha carrete-sig" id="carreteSig" aria-label="Foto siguiente">›</button>
+              <div class="carrete-pie" aria-live="polite">
+                <b id="carreteTitulo"></b>
+                <span id="carretePortafolio"></span>
+                <span class="carrete-contador" id="carreteContador"></span>
+              </div>
+            </div>
+            <div class="carrete-puntos" id="carretePuntos"></div>
+          </div>
+        </section>
+
+        <div class="view-head gal-subtitulo">
+          <h3>Portafolios</h3>
+          <input type="search" id="buscarPortafolio" placeholder="Buscar portafolio..." />
+        </div>
+        <div class="gal-portafolios" id="galPortafolios"></div>
+      </div>
+
+      <!-- Detalle de un portafolio -->
+      <div id="galeriaDetalle" class="hidden">
+        <div class="view-head">
+          <h2 id="galDetTitulo"></h2>
+          <div class="btn-row"><button class="btn btn-outline" id="btnVolverGaleria">← Volver a la galería</button></div>
+        </div>
+        <p class="muted" id="galDetInfo"></p>
+        <div class="btn-row gal-acciones" id="galAccionesAdmin">
+          <label class="btn" id="btnSubirFotos">📤 Subir fotos
+            <input type="file" id="inputFotos" accept="image/*" multiple class="input-oculto" />
+          </label>
+          <button class="btn btn-outline" id="btnEditarPortafolio">✏️ Editar</button>
+          <button class="btn btn-outline btn-danger" id="btnEliminarPortafolio">🗑️ Eliminar portafolio</button>
+        </div>
+        <p class="muted gal-progreso" id="galProgreso" aria-live="polite"></p>
+        <div class="gal-fotos" id="galFotos"></div>
+      </div>
+    </section>
   </main>
+
+  <!-- ===================== VISOR DE FOTOS ===================== -->
+  <div class="visor hidden" id="visor" role="dialog" aria-modal="true" aria-label="Visor de fotos">
+    <div class="visor-barra">
+      <div class="visor-textos"><b id="visorTitulo"></b><span id="visorSub"></span></div>
+      <div class="visor-botones">
+        <button type="button" class="btn btn-sm" id="visorFav" aria-pressed="false">☆ Marcar favorita</button>
+        <button type="button" class="btn btn-sm btn-outline visor-btn-claro" id="visorDescargar">⬇️ Descargar</button>
+        <button type="button" class="visor-cerrar" id="visorCerrar" aria-label="Cerrar visor">&times;</button>
+      </div>
+    </div>
+    <div class="visor-marco" id="visorMarco">
+      <img id="visorImg" alt="" />
+      <button type="button" class="carrete-flecha carrete-ant" id="visorAnt" aria-label="Foto anterior">‹</button>
+      <button type="button" class="carrete-flecha carrete-sig" id="visorSig" aria-label="Foto siguiente">›</button>
+    </div>
+  </div>
 
   <!-- ===================== MODAL GENÉRICO ===================== -->
   <div class="modal-backdrop hidden" id="modalBackdrop">
@@ -445,11 +597,12 @@
   <div class="toast" id="toast"></div>
 
   <footer class="app-footer">
-    <span>L.A.M.A. Capítulo Quito · Gestión de asambleas</span>
+    <span>Gestión de información LAMA Quito</span>
     <span>Desarrollado por Za.Tho - Copyright</span>
   </footer>
 
   <script src="js/config.js" defer></script>
+  <script src="js/pwa.js" defer></script>
   <script src="js/auth.js" defer></script>
   <script src="js/db.js" defer></script>
   <script src="js/socios.js" defer></script>
@@ -462,6 +615,7 @@
   <script src="js/puntaje.js" defer></script>
   <script src="js/directiva.js" defer></script>
   <script src="js/documentos.js" defer></script>
+  <script src="js/galeria.js" defer></script>
   <script src="js/copilotos.js" defer></script>
   <script src="js/motos.js" defer></script>
   <script src="js/pdf.js" defer></script>

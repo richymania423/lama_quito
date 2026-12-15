@@ -1,9 +1,9 @@
-# L.A.M.A. Capítulo Quito · Portal del Secretario
+# L.A.M.A. Capítulo Quito · LAMA QuitoConnect
 ## Documento técnico: definiciones, funcionalidades y manual de instalación
 
 | | |
 |---|---|
-| **Sistema** | Portal web de gestión del capítulo (socios, asambleas, asistencia, documentación) |
+| **Sistema** | LAMA QuitoConnect: portal web de gestión del capítulo (socios, asambleas, asistencia, documentación) |
 | **Sitio publicado** | https://richymania423.github.io/lama_quito/ |
 | **Repositorio** | https://github.com/richymania423/lama_quito (rama `main`) |
 | **Tipo** | Aplicación web estática (SPA) + Supabase como backend |
@@ -106,6 +106,7 @@ lama_quito/
 │   ├── cuadro.js               Cuadro anual e indicadores
 │   ├── directiva.js            Directiva de Capítulo
 │   ├── documentos.js           Módulo Documentación
+│   ├── galeria.js              Módulo Galería (portafolios, fotos, carrete de favoritas, visor)
 │   └── pdf.js                  Acta, convocatoria e indicadores en PDF
 ├── docs/                       Scripts SQL, Edge Function y guías
 ├── .github/workflows/deploy.yml  Despliegue a GitHub Pages
@@ -156,6 +157,10 @@ lama_quito/
 
 **`documentos`**: `id`, `titulo` (obligatorio), `descripcion`, `categoria` (`Estatutos` | `Reglamentos` | `Actas` | `Otros`), `archivo_path`, `nombre_archivo`, `mime`, `tamano` (bytes), `subido_por` (cédula), `creado`.
 
+**`galeria_portafolios`**: `id`, `nombre` (obligatorio, máx. 100), `descripcion` (máx. 500), `fecha` (del evento, opcional), `portada_id` (foto elegida como portada, opcional), `creado_por` (cédula), `creado`.
+
+**`galeria_fotos`**: `id`, `portafolio_id` → `galeria_portafolios` (**ON DELETE CASCADE**), `archivo_path` (imagen de máx. 1600 px), `miniatura_path` (máx. 480 px), `titulo` (máx. 200), `favorita` (boolean, aparece en el carrete), `ancho`, `alto`, `tamano` (bytes), `subido_por`, `creado`. Índices por portafolio y por favorita.
+
 ### 4.2 Funciones y disparadores
 
 - `rol_actual()`: devuelve el rol del usuario autenticado leyendo `perfiles` (`SECURITY DEFINER`). Las reglas RLS de copilotos, motos, documentos y fotos dependen de ella.
@@ -167,6 +172,7 @@ lama_quito/
 |---|---|---|---|---|
 | `fotos-socios` | 1 MB | JPEG, PNG, WEBP | Solo admin | Usuarios con sesión (URL firmada de 1 hora) |
 | `documentos` | 10 MB | PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, JPG, PNG, WEBP | Admin y secretario | Usuarios con sesión (URL firmada de 5 minutos) |
+| `galeria` | 5 MB | JPEG, WEBP (el portal convierte todo a JPEG) | Admin y secretario | Usuarios con sesión (URL firmada de 1 hora; botón de descarga solo para admin) |
 
 ### 4.4 Reglas de integridad al eliminar
 
@@ -209,6 +215,9 @@ lama_quito/
 | Asistencia | **Administrar** | **Administrar** | Ver |
 | Cuadro anual | Ver (y PDF) | Ver (y PDF) | Ver (y PDF) |
 | Documentación | **Administrar** | **Administrar** | Ver y descargar |
+| Historia | Ver | Ver | Ver |
+| Invitado (sin sesión) | | | Ver Inicio, Directiva (contacto solo de quien lo aprobó), Reglamentos, Galería e Historia (ver 5.5) |
+| Galería | **Administrar** y descargar | **Administrar** (sin descargar) | Ver |
 | Datos y respaldo | **Administrar** | No | No |
 | Gestión de accesos (en la ficha del socio) | **Sí** | No | No |
 
@@ -220,12 +229,25 @@ lama_quito/
 |---|---|---|
 | Copilotos y motos | Solo admin edita | **Solo admin** (`rol_actual() = 'admin'`) |
 | Documentos (tabla y bucket) | Admin y secretario | **Admin y secretario** |
+| Galería (tablas y bucket) | Admin y secretario | **Admin y secretario** |
 | Fotos de socios | Solo admin sube | **Solo admin** |
 | Socios, asambleas, asistencia | Según tabla 5.3 | Cualquier usuario autenticado puede escribir (ver 11) |
 | Perfiles | | Cada usuario lee su propio perfil |
 | Gestión de usuarios | Solo admin | La Edge Function comprueba que el solicitante sea `admin` |
 
 La clave `service_role` solo existe dentro de la Edge Function (secreto `SERVICE_KEY`) y nunca llega al navegador. La clave `anon` es pública por diseño.
+
+### 5.5 Acceso de invitado (sin iniciar sesión)
+
+- En la pantalla de ingreso, **👀 Entrar como invitado** entra sin cédula ni clave con el rol `invitado` (`Auth.entrarComoInvitado`). El modo dura mientras la pestaña o la app instalada sigan abiertas (`sessionStorage`, clave `qc_invitado`); **Salir** lo termina.
+- **Ve:** Inicio, Directiva de Capítulo, Documentación (solo la categoría **Reglamentos**), Galería e Historia. **No puede** crear, editar, borrar ni descargar: no ve esos botones y el código de descarga de Documentación y Galería no se ejecuta para este rol.
+- **Base de datos:** el invitado usa el rol `anon` de Supabase. `docs/supabase_invitado.sql` le da solo lectura a:
+  - `invitado_resumen()` y `invitado_directiva()`: funciones `SECURITY DEFINER` que devuelven solo lo que se muestra (conteos, próximas rodadas, cumpleañeros del mes con nombre y día, últimas asambleas, y nombre, cargo y foto de la directiva). El invitado **no** lee las tablas `socios`, `asistencia`, `asambleas` ni `rodadas`.
+  - `documentos` con `categoria = 'Reglamentos'`, `galeria_portafolios` y `galeria_fotos`.
+  - Storage: bucket `galeria`, los archivos de Reglamentos y las fotos de socios de la directiva y de los cumpleañeros del mes.
+- **Tarjeta de contacto con aprobación:** en la ficha del socio, la casilla **"Aprueba compartir su teléfono y correo con los invitados en la Directiva de Capítulo"** (columna `socios.comparte_contacto`, por defecto no) decide si el invitado ve la tarjeta de contacto de esa persona. `invitado_directiva()` devuelve teléfono y correo solo cuando está marcada. Los socios con sesión siempre ven la tarjeta de todos los cargos. Si la columna aún no existe, el socio se guarda igual y se avisa que falta ejecutar el script.
+- **Límites:** ver un reglamento abre el PDF en el visor del navegador, que tiene su propio botón para guardar; una foto en pantalla se puede capturar. La clave `anon` está en la página, así que cualquiera puede consultar directamente lo que el script abre al invitado.
+- Para quitar el acceso, ejecuta el bloque **DESHACER** del final del script.
 
 ---
 
@@ -246,7 +268,7 @@ Menú lateral oculto que se abre con el botón **Menú**. Se cierra al elegir un
 
 ### 6.3 Socios
 
-**Campos:** foto, nombre (obligatorio), identificación, teléfono, correo, fecha de nacimiento, tipo de sangre, sector de residencia, rango, estado activo, y acceso al sistema.
+**Campos:** foto, nombre (obligatorio), identificación, teléfono, correo, fecha de nacimiento, tipo de sangre, sector de residencia, rango, estado activo, aprobación para compartir teléfono y correo con invitados (ver 5.5), y acceso al sistema.
 
 **Foto.** Se elige JPG, PNG o WEBP (hasta 15 MB de origen). El navegador la reduce a 400 px por lado máximo y la guarda como JPEG (calidad 0,82) con fondo blanco, para respetar el límite de 1 MB del bucket. Sin foto se muestran las iniciales.
 
@@ -271,6 +293,10 @@ Menú lateral oculto que se abre con el botón **Menú**. Se cierra al elegir un
 ### 6.5 Directiva de Capítulo
 
 Vista de solo lectura. Muestra los seis cargos con foto, nombre y cargo: Presidente y Vicepresidente en tarjetas grandes, y los otros cuatro en tarjetas normales. Un cargo sin asignar aparece como **"Vacante"**. Los cargos se toman del campo `rango` de cada socio.
+
+### 6.5.1 Historia
+
+Vista de solo lectura para todos los roles, con dos bloques: **Historia Mundial** (con `images/lama_logo_int.png`) e **Historia en Ecuador** (con `images/lama_logo_ec.jpeg`). Los dos aparecen abiertos; al tocar el título de un bloque se oculta o se muestra su contenido (elemento HTML `<details>`, funciona también con el teclado). El texto está escrito directamente en `index.html` (sección `view-historia`); para cambiarlo hay que editar ese archivo y publicar.
 
 ### 6.6 Asambleas
 
@@ -308,6 +334,18 @@ Vista de solo lectura. Muestra los seis cargos con foto, nombre y cargo: Preside
 - **Subir (admin y secretario):** título (obligatorio, máx. 150), descripción (máx. 500), categoría y archivo de hasta **10 MB** (pdf, doc, docx, xls, xlsx, ppt, pptx, txt, jpg, jpeg, png, webp). Si falla el registro, el archivo subido se borra.
 - **Editar:** solo título, categoría y descripción. Para cambiar el archivo hay que eliminar el documento y subir otro.
 - **Ver y descargar (todos):** 👁️ abre en pestaña nueva los formatos que el navegador muestra (pdf, txt, imágenes); ⬇️ descarga. Ambos usan una URL firmada de 5 minutos.
+
+### 6.9.1 Galería
+
+- **Pantalla principal:** carrete con las fotos marcadas como **favoritas** (de todos los portafolios, la más reciente primero) y, debajo, la lista de portafolios con portada, fecha, número de fotos y de favoritas. Búsqueda por nombre o descripción.
+- **Carrete:** avanza solo cada 5 segundos. Se pausa con el puntero encima, con el foco del teclado o si el visor está abierto, y no avanza si el sistema pide reducir el movimiento. Tiene flechas, puntos (hasta 12 fotos; con más se muestra solo el contador), deslizamiento con el dedo y flechas del teclado. Al tocar la foto se abre el visor.
+- **Portafolio (admin y secretario):** crear con nombre (obligatorio), fecha del evento y descripción; editar; eliminar (borra sus fotos y los archivos del bucket).
+- **Fotos (admin y secretario):**
+  - **📤 Subir fotos:** varias a la vez (máx. 30 por tanda, 25 MB por archivo original). Cada foto se reduce en el navegador a **1600 px** por lado (JPEG 0,85) y se crea una **miniatura de 480 px** (JPEG 0,80); se suben las dos. Si falla el registro, se borran los archivos subidos. Al final se informa qué archivos no se pudieron subir y por qué.
+  - **☆ / ★** marca o quita la favorita (también desde el visor). **🖼️** elige la portada; sin portada elegida se usa la foto más reciente. **✏️** cambia el título. **🗑️** elimina la foto y sus dos archivos.
+- **Visor (todos):** pantalla completa con flechas, deslizamiento y teclado (← → y `Esc`). El botón **⬇️ Descargar** (URL firmada de 5 minutos con nombre de archivo) aparece **solo para el administrador** (permiso `galeria_descarga` en `Auth.ROLES`). Es una restricción de la interfaz: quien ve una foto en pantalla puede guardarla con las herramientas del navegador o una captura de pantalla.
+- **Rol lectura:** ve el carrete, los portafolios y las fotos. Las favoritas se distinguen con una ★ fija; no ve botones de edición.
+- **Requisito:** ejecutar `docs/supabase_galeria.sql`. Si falta, el módulo muestra "Falta crear la galería: ejecuta docs/supabase_galeria.sql en Supabase."
 
 ### 6.10 Datos y respaldo (solo admin)
 
@@ -380,8 +418,10 @@ Ejecuta los scripts en **SQL Editor → New query → Run**, **en este orden** (
 | 10 | `supabase_documentos.sql` | Tabla `documentos` y bucket `documentos` |
 | 11 | `supabase_copilotos.sql` | Tabla `copilotos` |
 | 12 | `supabase_motos.sql` | Tabla `motos` |
+| 13 | `supabase_galeria.sql` | Tablas `galeria_portafolios` y `galeria_fotos`, y bucket `galeria` |
+| 14 | `supabase_invitado.sql` | Acceso de invitado de solo lectura (ver 5.5) |
 
-Los pasos 10 a 12 requieren que ya exista `rol_actual()` (paso 5). Los pasos 8 y 9 modifican `socios`.
+Los pasos 10 a 14 requieren que ya exista `rol_actual()` (paso 5). Los pasos 8 y 9 modifican `socios`.
 
 ### 9.4 Paso 3. Desplegar la Edge Function
 
@@ -495,12 +535,13 @@ Estos puntos salen de revisar el código y los scripts SQL del proyecto. Se list
    - `supabase_fix_grants_authenticated.sql` permite a **cualquier usuario autenticado** leer y escribir esas tablas, sea cual sea su rol. Un usuario de rol lectura con conocimientos técnicos podría modificarlas llamando directamente a la API.
    - `supabase_schema.sql` y `supabase_fix_rls.sql` además dan permisos al rol `anon` (sin iniciar sesión). **Si esas políticas siguen activas en tu proyecto, cualquiera que tenga la URL y la clave pública podría leer y modificar los socios.** Revisa en Supabase → Authentication → Policies y elimina las políticas `*_anon` si ya no hacen falta.
    - **Recomendación:** reemplazarlas por reglas por rol, como las de `copilotos`, `motos` y `documentos` (lectura para autenticados; escritura solo para `admin` o `admin`/`secretario` según el módulo).
-2. **Respaldo incompleto.** Exportar, importar y "Borrar todo" no cubren copilotos, motocicletas, documentos, fotos ni usuarios. Además, las funciones de respaldo y borrado no comprueban el rol en el servidor; solo se oculta el panel a quien no es admin.
+2. **Respaldo incompleto.** Exportar, importar y "Borrar todo" no cubren copilotos, motocicletas, documentos, fotos, galería ni usuarios. Además, las funciones de respaldo y borrado no comprueban el rol en el servidor; solo se oculta el panel a quien no es admin.
 3. **Límite de filas de la API.** Supabase devuelve por defecto hasta **1000 filas** por consulta. El Inicio y el Cuadro anual leen toda la tabla de asistencia sin paginar. Con muchos socios y asambleas (por ejemplo 60 socios y más de 16 asambleas) los resultados quedarían incompletos. **Recomendación:** paginar la consulta o subir el límite en la configuración de la API.
 4. **Clave temporal aplicada en el navegador.** Ver 5.2.
 5. **Inconsistencias de fecha.** Algunas reglas usan la fecha UTC (`toISOString`) y otras la local. Cerca de la medianoche puede cambiar el resultado de "asamblea pasada" o "realizada este año". El Cuadro anual usa fecha local.
 6. **Dos cálculos de promedio.** El Inicio y el Cuadro anual calculan la asistencia promedio con fórmulas distintas (ver 6.1 y 6.8), por lo que pueden mostrar cifras diferentes.
-7. **README desactualizado.** El `README.md` aún describe la versión inicial con IndexedDB y contraseñas fijas en el código. Esa información ya no aplica; este documento la sustituye.
+7. **Espacio de la galería.** El plan gratuito de Supabase incluye 1 GB de almacenamiento para todos los buckets. Cada foto de la galería ocupa unos 0,3 a 0,6 MB (grande más miniatura), es decir, alrededor de 2000 fotos. Revisa el uso en Supabase → Storage. Si un borrado de archivos falla, la fila ya no existe pero el archivo queda en el bucket (se avisa en la consola).
+8. **README desactualizado.** El `README.md` aún describe la versión inicial con IndexedDB y contraseñas fijas en el código. Esa información ya no aplica; este documento la sustituye.
 8. **Dependencia de CDN.** Si falla un CDN, no cargan Supabase ni los PDF. Se podrían alojar las librerías dentro del proyecto.
 9. **Sin pruebas automatizadas del navegador.** Las pruebas realizadas fueron revisiones de sintaxis y pruebas con datos simulados en Node.
 10. **Sin auditoría.** No se registra quién cambió qué (solo `subido_por` en documentos).

@@ -46,6 +46,7 @@ const DB = (() => {
     fotoPath: r.foto_path || "",
     rango: r.rango || "",
     activo: r.activo !== false,
+    comparteContacto: r.comparte_contacto === true,
     creado: r.creado,
   });
   const asambleaDesde = (r) => ({
@@ -97,7 +98,16 @@ const DB = (() => {
         activo: d.activo !== false,
         creado: d.creado || new Date().toISOString(),
       };
-      const { data, error } = await sb.from("socios").upsert(fila).select().single();
+      // aprobación de compartir teléfono y correo con invitados (respaldos antiguos no la traen: se conserva la actual)
+      if (d.comparteContacto !== undefined) fila.comparte_contacto = !!d.comparteContacto;
+      let { data, error } = await sb.from("socios").upsert(fila).select().single();
+      if (error && /comparte_contacto/i.test(error.message || "")) {
+        // falta la columna (docs/supabase_invitado.sql sin ejecutar): se guarda el resto del socio
+        delete fila.comparte_contacto;
+        ({ data, error } = await sb.from("socios").upsert(fila).select().single());
+        check(error);
+        return { ...socioDesde(data), sinConsentimiento: d.comparteContacto === true };
+      }
       check(error);
       return socioDesde(data);
     },
@@ -514,6 +524,180 @@ const DB = (() => {
     },
   };
 
+  // ====================== GALERÍA (portafolios y fotos, bucket privado) ======================
+  const BUCKET_GALERIA = "galeria";
+  const FALTA_GALERIA = "Falta crear la galería: ejecuta docs/supabase_galeria.sql en Supabase.";
+  const checkGaleria = (error) => {
+    if (error && /galeria/i.test(error.message || "") && /(relation|table|schema cache|does not exist|bucket not found)/i.test(error.message || "")) {
+      throw new Error(FALTA_GALERIA);
+    }
+    check(error);
+  };
+
+  const portafolioDesde = (r) => ({
+    id: r.id,
+    nombre: r.nombre || "",
+    descripcion: r.descripcion || "",
+    fecha: r.fecha || "",
+    portadaId: r.portada_id || "",
+    creadoPor: r.creado_por || "",
+    creado: r.creado,
+  });
+  const fotoGaleriaDesde = (r) => ({
+    id: r.id,
+    portafolioId: r.portafolio_id,
+    archivoPath: r.archivo_path,
+    miniaturaPath: r.miniatura_path,
+    titulo: r.titulo || "",
+    favorita: !!r.favorita,
+    ancho: Number(r.ancho) || 0,
+    alto: Number(r.alto) || 0,
+    tamano: Number(r.tamano) || 0,
+    subidoPor: r.subido_por || "",
+    creado: r.creado,
+  });
+
+  // Lee todas las filas en bloques de 1000 (límite por consulta de la API de Supabase)
+  async function leerTodo(consulta) {
+    const BLOQUE = 1000;
+    let todo = [];
+    for (let desde = 0; ; desde += BLOQUE) {
+      const { data, error } = await consulta().range(desde, desde + BLOQUE - 1);
+      checkGaleria(error);
+      todo = todo.concat(data || []);
+      if (!data || data.length < BLOQUE) return todo;
+    }
+  }
+
+  const galeria = {
+    portafolios: {
+      listar: async () => {
+        const filas = await leerTodo(() => sb.from("galeria_portafolios").select("*").order("creado", { ascending: false }));
+        return filas.map(portafolioDesde);
+      },
+      guardar: async (d) => {
+        const fila = {
+          id: d.id || uid(),
+          nombre: (d.nombre || "").trim(),
+          descripcion: (d.descripcion || "").trim() || null,
+          fecha: d.fecha || null,
+          portada_id: d.portadaId || null,
+          creado_por: d.creadoPor || null,
+          creado: d.creado || new Date().toISOString(),
+        };
+        const { data, error } = await sb.from("galeria_portafolios").upsert(fila).select().single();
+        checkGaleria(error);
+        return portafolioDesde(data);
+      },
+      // borra las fotos (filas) y luego el portafolio; los archivos se borran aparte
+      eliminar: async (id) => {
+        let r = await sb.from("galeria_fotos").delete().eq("portafolio_id", id);
+        checkGaleria(r.error);
+        r = await sb.from("galeria_portafolios").delete().eq("id", id);
+        checkGaleria(r.error);
+      },
+    },
+    fotos: {
+      // todas las fotos (de un portafolio si se indica), más recientes primero
+      listar: async (portafolioId) => {
+        const filas = await leerTodo(() => {
+          let q = sb.from("galeria_fotos").select("*");
+          if (portafolioId) q = q.eq("portafolio_id", portafolioId);
+          return q.order("creado", { ascending: false });
+        });
+        return filas.map(fotoGaleriaDesde);
+      },
+      guardar: async (d) => {
+        const fila = {
+          id: d.id || uid(),
+          portafolio_id: d.portafolioId,
+          archivo_path: d.archivoPath,
+          miniatura_path: d.miniaturaPath,
+          titulo: (d.titulo || "").trim() || null,
+          favorita: !!d.favorita,
+          ancho: d.ancho || null,
+          alto: d.alto || null,
+          tamano: d.tamano || null,
+          subido_por: d.subidoPor || null,
+          creado: d.creado || new Date().toISOString(),
+        };
+        const { data, error } = await sb.from("galeria_fotos").upsert(fila).select().single();
+        checkGaleria(error);
+        return fotoGaleriaDesde(data);
+      },
+      eliminar: async (id) => {
+        const { error } = await sb.from("galeria_fotos").delete().eq("id", id);
+        checkGaleria(error);
+      },
+    },
+    // Sube una imagen JPEG al bucket y devuelve su ruta
+    subirArchivo: async (path, blob) => {
+      const { error } = await sb.storage.from(BUCKET_GALERIA)
+        .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+      checkGaleria(error);
+      return path;
+    },
+    // Borra archivos del bucket (Storage acepta hasta 1000 por llamada)
+    eliminarArchivos: async (paths) => {
+      const lista = (paths || []).filter(Boolean);
+      for (let i = 0; i < lista.length; i += 1000) {
+        const { error } = await sb.storage.from(BUCKET_GALERIA).remove(lista.slice(i, i + 1000));
+        check(error);
+      }
+    },
+    // { ruta: urlFirmada } válidas por 1 hora
+    urls: async (paths) => {
+      const lista = [...new Set((paths || []).filter(Boolean))];
+      if (!lista.length) return {};
+      const { data, error } = await sb.storage.from(BUCKET_GALERIA).createSignedUrls(lista, 3600);
+      checkGaleria(error);
+      const mapa = {};
+      (data || []).forEach((x) => { if (x.signedUrl) mapa[x.path] = x.signedUrl; });
+      return mapa;
+    },
+    // URL firmada para descargar la foto con un nombre de archivo
+    urlDescarga: async (path, nombre) => {
+      const { data, error } = await sb.storage.from(BUCKET_GALERIA).createSignedUrl(path, 300, { download: nombre || true });
+      checkGaleria(error);
+      return data.signedUrl;
+    },
+  };
+
+  // ====================== INVITADO (sin sesión, solo lectura) ======================
+  // Funciones de docs/supabase_invitado.sql: devuelven solo lo que se muestra en pantalla.
+  const FALTA_INVITADO = "El acceso de invitado aún no está habilitado: ejecuta docs/supabase_invitado.sql en Supabase.";
+  async function rpcInvitado(fn) {
+    const { data, error } = await sb.rpc(fn);
+    if (error && /(could not find the function|does not exist|schema cache)/i.test(error.message || "")) throw new Error(FALTA_INVITADO);
+    check(error);
+    return data;
+  }
+  const invitado = {
+    resumen: async () => {
+      const r = (await rpcInvitado("invitado_resumen")) || {};
+      return {
+        socios: Number(r.socios) || 0,
+        activos: Number(r.activos) || 0,
+        asambleasRealizadas: Number(r.asambleas_realizadas) || 0,
+        promedio: Number(r.promedio) || 0,
+        rodadasRealizadas: Number(r.rodadas_realizadas) || 0,
+        km: Number(r.km) || 0,
+        proximasRodadas: (r.proximas_rodadas || []).map(x => ({
+          fecha: x.fecha, horaEncuentro: x.hora_encuentro || "", destino: x.destino || "", tipo: x.tipo || "Interna",
+          lugarEncuentro: x.lugar_encuentro || "", encargado: x.encargado || "",
+        })),
+        cumpleaneros: (r.cumpleaneros || []).map(x => ({ nombre: x.nombre || "", dia: Number(x.dia) || 0, fotoPath: x.foto_path || "" })),
+        ultimasAsambleas: (r.ultimas_asambleas || []).map(x => ({
+          fecha: x.fecha, lugar: x.lugar || "", mesCorrespondencia: x.mes_correspondencia || "", asistentes: Number(x.asistentes) || 0,
+        })),
+      };
+    },
+    // teléfono y correo llegan solo de quien aprobó compartirlos
+    directiva: async () => ((await rpcInvitado("invitado_directiva")) || [])
+      .map(x => ({ rango: x.rango, nombre: x.nombre || "", fotoPath: x.foto_path || "",
+                   telefono: x.telefono || "", email: x.email || "" })),
+  };
+
   // ====================== RESPALDO ======================
   // true si el error indica que la tabla aún no existe (SQL de rodadas sin ejecutar)
   const faltaTabla = (err) => /(does not exist|schema cache|relation)/i.test((err && err.message) || "");
@@ -574,7 +758,7 @@ const DB = (() => {
     await sb.from("socios").delete().neq("id", "");
   }
 
-  return { socios, copilotos, motos, fotos, documentos, asambleas, asistencia, rodadas, rodadasAsistencia, puntos, exportar, importar, borrarTodo, _uid: uid, _sb: sb };
+  return { socios, copilotos, motos, fotos, documentos, galeria, invitado, asambleas, asistencia, rodadas, rodadasAsistencia, puntos, exportar, importar, borrarTodo, _uid: uid, _sb: sb };
 })();
 
 window.DB = DB;
