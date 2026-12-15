@@ -18,11 +18,11 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.url.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Configurar Pages
         uses: actions/configure-pages@v5
@@ -38,11 +38,43 @@ jobs:
           EOF
 
       - name: Subir artefacto del sitio
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5.0.0
         with:
           # La app es estática: se publica la raíz del repositorio
           path: "."
 
+      # Error conocido de GitHub (actions/deploy-pages#451): justo después de subir el artefacto,
+      # deploy-pages a veces no lo encuentra ("No artifacts named github-pages"). Se reintenta SOLO
+      # el despliegue, con esperas; no se vuelve a subir (dos artefactos hacen fallar la búsqueda).
+      # Quitar los reintentos cuando GitHub publique la corrección.
+      - name: Esperar a que GitHub registre el artefacto
+        run: sleep 10
+
       - name: Desplegar en Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5.0.1
+        continue-on-error: true
+
+      - name: Esperar antes de reintentar (1)
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+
+      - name: Desplegar en Pages (reintento 1)
+        id: deployment_retry_1
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5.0.1
+        continue-on-error: true
+
+      - name: Esperar antes de reintentar (2)
+        if: steps.deployment.outcome == 'failure' && steps.deployment_retry_1.outcome == 'failure'
+        run: sleep 60
+
+      - name: Desplegar en Pages (reintento 2)
+        id: deployment_retry_2
+        if: steps.deployment.outcome == 'failure' && steps.deployment_retry_1.outcome == 'failure'
+        uses: actions/deploy-pages@v5.0.1
+
+      - name: Dirección publicada
+        id: url
+        if: always()
+        run: echo "page_url=${{ steps.deployment.outputs.page_url || steps.deployment_retry_1.outputs.page_url || steps.deployment_retry_2.outputs.page_url }}" >> "$GITHUB_OUTPUT"
